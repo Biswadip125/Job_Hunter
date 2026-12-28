@@ -1,0 +1,164 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MatchStatus {
+  PENDING
+  MATCHED
+  DISMISSED
+}
+
+enum ApplicationStatus {
+  WISHLIST
+  APPLIED
+  ASSESSMENT
+  INTERVIEW
+  OFFERED
+  REJECTED
+  WITHDRAWN
+}
+
+model User {
+  id           String @id @default(uuid())
+  name         String
+  email        String @unique
+  passwordHash String
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  userPreference UserPreference?
+  matches        JobMatch[]
+  savedJobs      SavedJob[]
+  appliedJobs    Application[]
+}
+
+model JobSource {
+  id            String    @id @default(uuid())
+  name          String    @unique
+  baseUrl       String?
+  isActive      Boolean   @default(true)
+  lastFetchedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  jobs Job[]
+}
+
+model UserPreference {
+  id     String @id @default(uuid())
+  userId String @unique
+
+  jobTitles       String[] @default([])
+  locations       String[] @default([])
+  skills          String[] @default([])
+  employmentTypes String[] @default([])
+
+  experienceMin Int?
+  experienceMax Int?
+  remoteOnly    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id            String  @id @default(uuid())
+  sourceId      String
+  externalJobId String?
+
+  title          String
+  company        String
+  description    String? @db.Text
+  location       String?
+  employmentType String?
+
+  experienceMin Int?
+  experienceMax Int?
+
+  skills         String[]  @default([])
+  applicationUrl String
+  postedAt       DateTime?
+  discoveredAt   DateTime  @default(now())
+
+  rawData Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  source       JobSource     @relation(fields: [sourceId], references: [id])
+  matches      JobMatch[]
+  savedBy      SavedJob[]
+  applications Application[]
+
+  @@unique([sourceId, externalJobId])
+  @@index([title])
+  @@index([company])
+  @@index([discoveredAt])
+  @@index([sourceId, postedAt])
+}
+
+model JobMatch {
+  id     String @id @default(uuid())
+  userId String
+  jobId  String
+
+  matchScore    Float
+  explanation   String?     @db.Text
+  matchedSkills String[]    @default([])
+  status        MatchStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, status])
+}
+
+model SavedJob {
+  id      String   @id @default(uuid())
+  userId  String
+  jobId   String
+  savedAt DateTime @default(now())
+  note    String?  @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+}
+
+model Application {
+  id     String @id @default(uuid())
+  userId String
+  jobId  String
+
+  status    ApplicationStatus @default(WISHLIST)
+  appliedAt DateTime?
+  notes     String?           @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, status])
+}
